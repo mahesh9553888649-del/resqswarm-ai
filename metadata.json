@@ -1,0 +1,6 @@
+{
+  "name": "RESQSWARM",
+  "description": "RESQSWARM — Emergency Response & Relief Management System for coordinating disaster emergencies, relief supplies, vehicles, interactive control-room maps, and response workflows.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
