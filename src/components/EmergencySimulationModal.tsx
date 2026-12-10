@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -210,6 +210,7 @@ export function EmergencySimulationModal() {
   const [scenarioMode, setScenarioMode] = useState<'new-flood' | 'existing'>('new-flood');
   const [selectedIncidentId, setSelectedIncidentId] = useState<string>('');
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
   const [steps, setSteps] = useState<StepRecord[]>(INITIAL_STEPS);
   const [activeIncident, setActiveIncident] = useState<Incident | null>(null);
   const [payload, setPayload] = useState<CoordinatedAgentPayload | null>(null);
@@ -245,6 +246,22 @@ export function EmergencySimulationModal() {
     }
   }, [openIncidents, selectedIncidentId]);
 
+  // Clear stale run results if demo data was reset or the simulated incident/order was removed externally
+  useEffect(() => {
+    if (running) return;
+    const incidentMissing =
+      activeIncident !== null && !state.incidents.some((inc) => inc.id === activeIncident.id);
+    const orderMissing =
+      createdOrderId !== null && !state.orders.some((ord) => ord.id === createdOrderId);
+    if (incidentMissing || orderMissing) {
+      setSteps(INITIAL_STEPS);
+      setActiveIncident(null);
+      setPayload(null);
+      setCreatedOrderId(null);
+      setRunError(null);
+    }
+  }, [running, activeIncident, createdOrderId, state.incidents, state.orders]);
+
   const resetRunState = () => {
     setSteps(INITIAL_STEPS);
     setActiveIncident(null);
@@ -263,7 +280,8 @@ export function EmergencySimulationModal() {
   const progressPct = Math.round((completedStepsCount / steps.length) * 100);
 
   const runSimulation = async () => {
-    if (running) return;
+    if (running || runningRef.current) return;
+    runningRef.current = true;
     resetRunState();
     setRunning(true);
 
@@ -285,9 +303,14 @@ export function EmergencySimulationModal() {
         }
         targetIncident = found;
       } else {
-        const floodCount = state.incidents.filter((i) => i.type === 'Flood').length;
+        const maxAreaNum = state.incidents.reduce((max, inc) => {
+          const match = inc.name.match(/Cheyyeru River Flood Demo — Area (\d+)/i);
+          if (!match) return max;
+          const n = Number(match[1]);
+          return Number.isFinite(n) ? Math.max(max, n) : max;
+        }, 0);
         targetIncident = addIncident({
-          name: `Cheyyeru River Flood Demo — Area ${floodCount + 1}`,
+          name: `Cheyyeru River Flood Demo — Area ${maxAreaNum + 1}`,
           type: 'Flood',
           severity: 'Critical',
           location: 'Cheyyeru Basin / Nandalur',
@@ -625,6 +648,7 @@ export function EmergencySimulationModal() {
         description: msg,
       });
     } finally {
+      runningRef.current = false;
       setRunning(false);
     }
   };

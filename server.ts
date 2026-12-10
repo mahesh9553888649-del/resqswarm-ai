@@ -139,7 +139,11 @@ function computeDeterministicPlan(
     ? incident.severity
     : 'High') as 'Critical' | 'High' | 'Medium' | 'Low';
 
-  const totalUnitsRequested = incident.requiredSupplies.reduce(
+  const requiredSupplies = Array.isArray(incident.requiredSupplies)
+    ? incident.requiredSupplies
+    : [];
+
+  const totalUnitsRequested = requiredSupplies.reduce(
     (sum, req) => sum + Math.max(0, Number(req.quantity) || 0),
     0
   );
@@ -148,8 +152,8 @@ function computeDeterministicPlan(
     450,
     Math.min(
       9500,
-      incident.requiredSupplies.reduce((kg, item) => {
-        const lower = item.itemName.toLowerCase();
+      requiredSupplies.reduce((kg, item) => {
+        const lower = String(item.itemName ?? '').toLowerCase();
         const qty = Math.max(0, Number(item.quantity) || 0);
         if (lower.includes('water')) return kg + qty * 1.2;
         if (lower.includes('food')) return kg + qty * 0.8;
@@ -171,7 +175,7 @@ function computeDeterministicPlan(
     remainingStock.set(inv.id, Math.max(0, Number(inv.availableQuantity) || 0));
   }
 
-  for (const req of incident.requiredSupplies) {
+  for (const req of requiredSupplies) {
     const reqQty = Math.max(1, Math.round(Number(req.quantity) || 0));
     const reqNorm = normalizeName(req.itemName);
 
@@ -310,25 +314,27 @@ function computeDeterministicPlan(
   return {
     emergencyMonitoring: {
       task: `Checked ${incident.type} emergency at ${incident.location} (${incident.affectedPeople.toLocaleString()} people affected)`,
-      severityAssessment: `${severity} urgency ${incident.type.toLowerCase()} in ${incident.location}. Total supply weight is about ${Math.round(estimatedLoadKg)} kg across ${incident.requiredSupplies.length} item types (${totalUnitsRequested.toLocaleString()} items).`,
+      severityAssessment: `${severity} urgency ${incident.type.toLowerCase()} in ${incident.location}. Total supply weight is about ${Math.round(estimatedLoadKg)} kg across ${requiredSupplies.length} item types (${totalUnitsRequested.toLocaleString()} items).`,
       urgencyLevel: severity,
       estimatedLoadKg: Math.round(estimatedLoadKg),
       resultSummary: `${severity} urgency confirmed · ${incident.affectedPeople.toLocaleString()} people need help · Load weight about ${Math.round(estimatedLoadKg)} kg.`,
       keyFindings: [
         `This is a ${severity.toLowerCase()} urgency ${incident.type.toLowerCase()} in ${incident.location}.`,
         `${incident.affectedPeople.toLocaleString()} people need quick supply support.`,
-        `${incident.requiredSupplies.length} supply types are needed for this trip.`,
+        `${requiredSupplies.length} supply types are needed for this trip.`,
       ],
     },
     supplyManagement: {
-      task: `Checked ${inventory.length} warehouse items against ${incident.requiredSupplies.length} needed supplies`,
+      task: `Checked ${inventory.length} warehouse items against ${requiredSupplies.length} needed supplies`,
       canFulfillAll,
       allocations,
       shortages,
       primaryWarehouse,
       resultSummary: canFulfillAll
         ? `All ${allocations.length} needed supply items are ready to pack at ${primaryWarehouse}.`
-        : `Not enough stock for ${shortages.length} of ${incident.requiredSupplies.length} needed items. Please restock first.`,
+        : requiredSupplies.length === 0
+          ? 'No supply items were listed for this emergency yet.'
+          : `Not enough stock for ${shortages.length} of ${requiredSupplies.length} needed items. Please restock first.`,
     },
     routePlanning: {
       task: `Checked ${poolRoutes.length} sample roads to ${incident.location}`,
@@ -484,7 +490,7 @@ EMERGENCY:
 - Place: ${incident.location}
 - People Affected: ${incident.affectedPeople}
 - Details: ${incident.description}
-- Supplies Needed: ${incident.requiredSupplies.map((s) => `${s.quantity} ${s.unit} of ${s.itemName}`).join(', ')}
+- Supplies Needed: ${(Array.isArray(incident.requiredSupplies) ? incident.requiredSupplies : []).map((s) => `${s.quantity} ${s.unit} of ${s.itemName}`).join(', ') || 'None specified'}
 
 VERIFIED FACTS:
 - Estimated Load Weight: ${deterministic.emergencyMonitoring.estimatedLoadKg} kg

@@ -112,7 +112,7 @@ If supplies are short, no vehicles are free, or all sample routes are blocked, t
 | **Maps & Search** | Google Maps JavaScript API (`@vis.gl/react-google-maps`, Places API New), OpenStreetMap + Leaflet fallback (`leaflet`) |
 | **Backend Server** | Node.js, Express 4, `tsx`, `dotenv` (single HTTP server on port 3000 with Vite middleware in development) |
 | **AI Coordination** | `@google/genai` (server-side proxy route `/api/coordinate-emergency` with 12-second timeout and deterministic local fallback) |
-| **State & Persistence** | React Context + `localStorage` (`resqswarm_state_v1`) with demo reset support |
+| **State & Persistence** | React Context + `localStorage` (`resqswarm_state_v2`) with demo reset support |
 
 ---
 
