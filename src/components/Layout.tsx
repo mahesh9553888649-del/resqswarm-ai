@@ -466,11 +466,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {profileOpen && (
                 <div className="absolute right-0 mt-2 w-60 bg-white border border-slate-200 rounded-md shadow-lg z-40 py-1">
                   <div className="px-4 py-2.5 border-b border-slate-100">
-                    <p className="text-[11px] font-semibold text-slate-900">RESQSWARM Operator</p>
+                    <p className="text-[11px] font-semibold text-slate-900">RESQSWARM Demo Profile</p>
                     <p className="text-xs font-semibold text-slate-800 mt-0.5">{state.settings.officerName}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">{state.settings.commandDesk}</p>
                     <p className="text-[10px] text-slate-400 mt-0.5">
-                      Emergency Response &amp; Relief Management System
+                      Local browser demo · No sign-in required
                     </p>
                   </div>
                   <button

@@ -109,26 +109,140 @@ interface ResqSwarmContextValue {
 
 const ResqSwarmContext = createContext<ResqSwarmContextValue | null>(null);
 
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function isValidLastSimulationRun(val: unknown): val is LastSimulationRun {
+  if (!isRecord(val)) return false;
+  if (typeof val.incidentId !== 'string' || typeof val.incidentName !== 'string') return false;
+  if (!isRecord(val.payload) || !isRecord(val.payload.coordination)) return false;
+  const c = val.payload.coordination;
+  return (
+    isRecord(c.emergencyMonitoring) &&
+    isRecord(c.supplyManagement) &&
+    isRecord(c.routePlanning) &&
+    isRecord(c.fleetCoordination) &&
+    isRecord(c.centralCoordination)
+  );
+}
+
 function loadInitialState(): ResqSwarmState {
+  const fallback = createInitialDemoState();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialDemoState();
-    const parsed = JSON.parse(raw) as Partial<ResqSwarmState>;
-    const fallback = createInitialDemoState();
+    if (!raw) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return fallback;
+
+    const validIncidents = Array.isArray(parsed.incidents)
+      ? (parsed.incidents.filter(
+          (i): i is Incident =>
+            isRecord(i) &&
+            typeof i.id === 'string' &&
+            typeof i.name === 'string' &&
+            Array.isArray(i.requiredSupplies)
+        ) as Incident[])
+      : fallback.incidents;
+
+    const validInventory = Array.isArray(parsed.inventory)
+      ? (parsed.inventory.filter(
+          (s): s is SupplyItem =>
+            isRecord(s) &&
+            typeof s.id === 'string' &&
+            typeof s.itemName === 'string' &&
+            typeof s.availableQuantity === 'number'
+        ) as SupplyItem[])
+      : fallback.inventory;
+
+    const validFleet = Array.isArray(parsed.fleet)
+      ? (parsed.fleet.filter(
+          (v): v is FleetVehicle =>
+            isRecord(v) &&
+            typeof v.id === 'string' &&
+            typeof v.vehicleCode === 'string' &&
+            typeof v.status === 'string'
+        ) as FleetVehicle[])
+      : fallback.fleet;
+
+    const validRoutes =
+      Array.isArray(parsed.routes) && parsed.routes.length > 0
+        ? (parsed.routes.filter(
+            (r): r is ResqSwarmState['routes'][number] =>
+              isRecord(r) && typeof r.id === 'string' && typeof r.name === 'string'
+          ) as ResqSwarmState['routes'])
+        : fallback.routes;
+
+    const validOrders = Array.isArray(parsed.orders)
+      ? (parsed.orders.filter(
+          (o): o is ReliefOrder =>
+            isRecord(o) &&
+            typeof o.id === 'string' &&
+            typeof o.incidentId === 'string' &&
+            Array.isArray(o.supplies)
+        ) as ReliefOrder[])
+      : fallback.orders;
+
+    const validAgents =
+      Array.isArray(parsed.agents) &&
+      parsed.agents.length === 5 &&
+      parsed.agents.every((a) => isRecord(a) && typeof a.role === 'string')
+        ? (parsed.agents as AgentSnapshot[])
+        : fallback.agents;
+
+    const validActivityLog = Array.isArray(parsed.activityLog)
+      ? (parsed.activityLog.filter(
+          (l): l is ActivityLogEntry =>
+            isRecord(l) && typeof l.id === 'string' && typeof l.action === 'string'
+        ) as ActivityLogEntry[])
+      : fallback.activityLog;
+
+    const rawSettings = isRecord(parsed.settings) ? parsed.settings : {};
+    const safeSettings: OperatorSettings = {
+      officerName:
+        typeof rawSettings.officerName === 'string' && rawSettings.officerName.trim()
+          ? rawSettings.officerName
+          : fallback.settings.officerName,
+      officerRole:
+        typeof rawSettings.officerRole === 'string' && rawSettings.officerRole.trim()
+          ? rawSettings.officerRole
+          : fallback.settings.officerRole,
+      commandDesk:
+        typeof rawSettings.commandDesk === 'string' && rawSettings.commandDesk.trim()
+          ? rawSettings.commandDesk
+          : fallback.settings.commandDesk,
+      simulationStepDelayMs:
+        typeof rawSettings.simulationStepDelayMs === 'number' &&
+        Number.isFinite(rawSettings.simulationStepDelayMs) &&
+        rawSettings.simulationStepDelayMs >= 200
+          ? rawSettings.simulationStepDelayMs
+          : fallback.settings.simulationStepDelayMs,
+      showDemoBanner:
+        typeof rawSettings.showDemoBanner === 'boolean'
+          ? rawSettings.showDemoBanner
+          : fallback.settings.showDemoBanner,
+    };
+
+    const validReadIds = Array.isArray(parsed.readNotificationIds)
+      ? parsed.readNotificationIds.filter((id): id is string => typeof id === 'string')
+      : [];
+
     return {
-      incidents: Array.isArray(parsed.incidents) ? parsed.incidents : fallback.incidents,
-      inventory: Array.isArray(parsed.inventory) ? parsed.inventory : fallback.inventory,
-      fleet: Array.isArray(parsed.fleet) ? parsed.fleet : fallback.fleet,
-      routes: Array.isArray(parsed.routes) && parsed.routes.length > 0 ? parsed.routes : fallback.routes,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : fallback.orders,
-      agents: Array.isArray(parsed.agents) && parsed.agents.length === 5 ? parsed.agents : fallback.agents,
-      activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : fallback.activityLog,
-      settings: parsed.settings ? { ...fallback.settings, ...parsed.settings } : fallback.settings,
-      readNotificationIds: Array.isArray(parsed.readNotificationIds) ? parsed.readNotificationIds : [],
-      lastSimulationRun: parsed.lastSimulationRun ?? null,
+      incidents: validIncidents,
+      inventory: validInventory,
+      fleet: validFleet,
+      routes: validRoutes.length > 0 ? validRoutes : fallback.routes,
+      orders: validOrders,
+      agents: validAgents,
+      activityLog: validActivityLog,
+      settings: safeSettings,
+      readNotificationIds: validReadIds,
+      lastSimulationRun: isValidLastSimulationRun(parsed.lastSimulationRun)
+        ? parsed.lastSimulationRun
+        : null,
     };
   } catch {
-    return createInitialDemoState();
+    return fallback;
   }
 }
 
@@ -757,6 +871,7 @@ export function ResqSwarmProvider({ children }: { children: React.ReactNode }) {
     const fresh = createInitialDemoState();
     stateRef.current = fresh;
     setState(fresh);
+    setRoutePrefillDraft(null);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     } catch {
